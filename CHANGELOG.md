@@ -1,5 +1,18 @@
 # 更新日志
 
+## 1.5.0（2026-11-29）
+
+- **新增：TTS / ASR 计费（DeepSeek 语音 API 计入每日成本）**。DSH 0.2.3 起默认挂载朗读（`read-aloud` → `textToSpeech`，provider `deepseek-tts`）与语音输入（`speechToText`，`autoOrder: [deepseek-asr, sensevoice-local]`），**这两条路径不写会话事件、服务也没有用量统计**，插件改为**在宿主侧包装服务方法**计数：
+  - `textToSpeech.synthesize(spec)`：按 `spec.text` 长度计字符（**产出首个音频块**才计一次成功请求，失败/未产出不计）；
+  - `speechToText.transcribe(spec)`：成功后按 `Transcript.audioSeconds` 计秒。
+  - **只对 DeepSeek 云 provider 计费**（`deepseek-tts` / `deepseek-asr`），本地 provider（如 sensevoice）只计用量、不计费；
+  - 单价用官方限时 5 折价：**TTS 1.5 元/万字符**（刊例 3）、**ASR 0.39 元/小时**（刊例 0.78），常数可改；
+  - 包装幂等，并在服务晚挂载/重载后自动补包装（立即 + 2s + 10s + 每 30s + `app-boot/config-reload`）。
+- `/state` 新增 `voice = {tts:{chars,calls,paidChars,costCny}, asr:{seconds,calls,paidSeconds,costCny}, unit, costCny}`；`totals` 增加 `voiceCostCny`（`costAllCny` = 模型 + Search/Fetch + 语音）。
+- 卡片：环形图新增「语音」段（有成本时），悬停显示 TTS 字符数/ASR 秒数；明细行新增「语音 TTS N 字符 · ASR M 秒 · ¥X」，本地 provider 标注（未计费）。
+- **文案/口径随本次一并更新**（此前攒着的 4 项）：服务端工具灰字改为「工具调用不计费，结果按模型 Token 计费（已含在 token 成本中）」；中心 tooltip 同步；`serverTool` 判定纳入「未配置/自动」并新增 `searchAuto` 字段；README 更新 QPS（Search 100 / Fetch 25）、服务端工具口径与图片搜索说明；`billingStartAt` 保留在 `/state` 仅作历史参考。
+- 验证：宿主语音计数 6 场景（云 TTS 10 字符/本地 6 字符/失败、云 ASR 12.5s/本地 12.5s/失败）→ `chars 16 · paidChars 10 · 秒 25 · paidSeconds 12.5`，成本 ¥0.0015 + ¥0.00135 正确；UI 无头渲染 7 项（4 段含语音、图例、语音明细、语音 tooltip、空态、server-tool 新文案）全部通过。
+
 ## 1.4.4（2026-11-01）
 
 - **DSH 0.2.2-alpha.2 兼容核对：无需改代码**（仍用 npm 两版本 tarball 逐包 diff，17 个包）。已装版本逐项核对：`session/event`:63、`TokenUsage.inputTokens`:168、`webServer.register`:375、`credentials.resolve/readRecord/listRecords`:480/527/542、`sessionPersistence.root`:2434、`dshHomePath`:4585、客户端平台门禁 `platform !== "web"`:788、兼容门禁 `unmetRequirements`:401（**与上一版逐字节相同**）；会话日志仍 `session.v4.jsonl.zstd`（格式版本 4）；`web_search`/`web_fetch` 工具名、`arguments.queries`/`url`、`No results found.` 文案、`tool/result.error` 均未变；搜索仍**一查询一请求**、无重试无缓存；适配器**仍不处理 `server_tool_use`**（服务端工具路径依旧不可精确计数）。在产实测：插件加载正常、首页注入 1 处、bundle 200（30,290 B）、今日 61 步 / 25.2M tokens / ¥3.2014、价源 official、回填 `mode=mtime`。
